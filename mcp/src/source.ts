@@ -3,9 +3,9 @@
  * hai nơi: Node/Docker (NodeSource trong source-node.ts) và Cloudflare Workers (AssetsSource — static assets, không có đĩa).
  * Không import gì của Node ở file này: nó đi vào bundle Worker.
  */
-import type { CatalogSkill } from "./catalog.ts";
+import type { CatalogSkill, SkillTerms } from "./catalog.ts";
 
-export interface SkillHead { name: string; head: string }
+export interface SkillHead { name: string; head: string; /** Tính sẵn lúc build (Worker). */ terms?: SkillTerms }
 
 export interface Source {
   /** Một file tương đối gốc repo setup (fdk/CAPABILITIES.md, harness/policy.yaml, harness/validators/x.py); null nếu không có. */

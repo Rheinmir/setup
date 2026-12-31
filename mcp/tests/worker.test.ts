@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { loadCatalog, OVERSTACK_ROOT, skillsRootDir } from "../src/catalog.ts";
+import { loadCatalog, OVERSTACK_ROOT, searchSkills, skillsRootDir } from "../src/catalog.ts";
 import { buildCoreServer } from "../src/core.ts";
 import { createApp } from "../src/http.ts";
 import { AssetsSource, sameToken, skillRel } from "../src/source.ts";
@@ -56,6 +56,9 @@ test("AssetsSource ≡ NodeSource: cùng skill body, cùng top-1 skill_find, res
   assert.equal(await assets.skillBody(s), await node.skillBody(s));
   assert.equal(await assets.harnessVersion(), await node.harnessVersion());
   assert.equal((await assets.skillHeads()).length, (await node.skillHeads()).length);
+  // bảng đếm từ tính sẵn (Worker) phải cho đúng điểm như tính lúc gọi (Node); "constructor" không được dính prototype
+  assert.ok((await assets.skillHeads()).every((h) => h.terms));
+  for (const q of ["render markdown to html", "vẽ sơ đồ kiến trúc", "constructor toString"]) assert.deepEqual(searchSkills(cat, q, 20, await assets.skillHeads()), searchSkills(cat, q, 20, await node.skillHeads()));
 
   const [ct, st] = InMemoryTransport.createLinkedPair();
   const server = buildCoreServer({ catalog: cat, mode: "read", source: assets });

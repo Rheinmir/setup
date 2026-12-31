@@ -30,14 +30,18 @@ export function toolModeFromEnv(env: Record<string, string | undefined> | undefi
  *  bản 2.1.300). Để skill trên server được "biết" như skill local, instructions = lời dặn ngắn + danh mục skill model tự gọi,
  *  mỗi dòng `tên: gợi ý` — gợi ý dài nhất sao cho cả khối ≤ ngân sách (OVERSTACK_INSTRUCTIONS_BUDGET, mặc định 4000). */
 export const INSTRUCTIONS_BUDGET = 4000;
-export function skillHint(description: string, n: number): string {
+/** Phần regex, không phụ thuộc n: làm một lần mỗi skill (buildInstructions thử ~40 mức n). */
+function hintBase(description: string): string {
   let d = description.replace(/\s+/g, " ").trim();
   d = d.replace(/^(MUST USE|Use this skill|Use|Invoke|Trigger)\b[^,:]*?(when|for|to)\s+(the\s+)?(user\s+)?(wants?\s+to\s+|asks?\s+(to|for)\s+)?/i, "");
-  d = d.split(/(?<=[.;])\s| — | Use when/)[0]!.replace(/[.]$/, "");
+  return d.split(/(?<=[.;])\s| — | Use when/)[0]!.replace(/[.]$/, "");
+}
+function cutHint(d: string, n: number): string {
   if (d.length <= n) return d;
   const cut = d.slice(0, n), sp = cut.lastIndexOf(" ");
   return (sp > n / 2 ? cut.slice(0, sp) : cut).replace(/[,;:—-]+$/, "") + "…";
 }
+export function skillHint(description: string, n: number): string { return cutHint(hintBase(description), n); }
 export function buildInstructions(cat: Catalog, mode: ToolMode, workspacesHint?: string, budget = budgetFromEnv()): string {
   const head = [
     `overstack: shared skill library (${cat.skills.length} skills) + harness catalog (${cat.rules.length} rules, ${cat.tools.length} tools).`,
@@ -46,8 +50,8 @@ export function buildInstructions(cat: Catalog, mode: ToolMode, workspacesHint?:
     mode === "read" ? "This endpoint runs nothing: rules_list/tools_list/tool_help describe the harness; install it locally to run tools." : `Run scripts with tool_run inside a workspace under ${workspacesHint ?? "WORKSPACES_DIR"} (workspace_list, workspace_sync).`,
     "Skills:",
   ].join(" ");
-  const skills = cat.skills.filter((s) => s.modelInvocable).sort((a, b) => a.name.localeCompare(b.name));
-  const render = (n: number) => head + "\n" + skills.map((s) => (n > 0 ? `${s.name}: ${skillHint(s.description, n)}` : s.name)).join("\n");
+  const skills = cat.skills.filter((s) => s.modelInvocable).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)).map((s) => ({ name: s.name, base: hintBase(s.description) }));
+  const render = (n: number) => head + "\n" + skills.map((s) => (n > 0 ? `${s.name}: ${cutHint(s.base, n)}` : s.name)).join("\n");
   for (let n = 160; n >= 12; n -= 4) { const t = render(n); if (t.length <= budget) return t; }
   const names = render(0);
   return names.length <= budget ? names : head.slice(0, budget);

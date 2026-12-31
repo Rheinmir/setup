@@ -3,7 +3,7 @@
  * Gom static assets cho Worker (mode read) vào mcp/worker/assets/ — Workers không có đĩa, mọi thứ server đọc phải nằm ở đây:
  *   catalog.json          (bỏ đường tuyệt đối của máy sinh)
  *   skills/<path>         SKILL.md của mọi skill trong catalog (đọc từ OVERSTACK_SKILLS_ROOT > catalog.skillsRoot > <root>/skills)
- *   skills-index.json     [{name, head}] — 4000 ký tự đầu mỗi SKILL.md cho skill_find (1 fetch thay vì 106)
+ *   skills-index.json     [{name, head, terms}] — 4000 ký tự đầu mỗi SKILL.md + bảng đếm từ tính sẵn cho skill_find (1 fetch thay vì 106)
  *   harness/version.json · harness/policy.yaml · fdk/CAPABILITIES.md · validator .py của từng rule
  * Thiếu một skill là lỗi (exit 1): không được deploy catalog hứa 106 mà assets có 100.
  *   node scripts/build-worker-assets.mjs [--out worker/assets] [--catalog catalog.json]
@@ -11,6 +11,10 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { register } from "tsx/esm/api";
+
+register();
+const { skillTerms } = await import("../src/catalog.ts");
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MCP = resolve(HERE, "..");
@@ -42,7 +46,8 @@ for (const s of cat.skills) {
   const rel = s.path.startsWith("skills/") ? s.path : `skills/${s.path}`;
   const body = readFileSync(src, "utf8");
   put(rel, body);
-  heads.push({ name: s.name, head: body.slice(0, HEAD_CHARS) });
+  const head = body.slice(0, HEAD_CHARS);
+  heads.push({ name: s.name, head, terms: skillTerms(s, head) });
 }
 if (missing.length) { console.error(`✗ ${missing.length} skill trong catalog không có trên đĩa (skills root ${skillsRoot}):\n  ` + missing.slice(0, 10).join("\n  ")); process.exit(1); }
 put("skills-index.json", JSON.stringify(heads));

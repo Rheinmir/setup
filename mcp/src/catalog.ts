@@ -83,23 +83,28 @@ export function tokenize(text: string): string[] {
   return text.toLowerCase().normalize("NFC").split(/[^\p{L}\p{N}_-]+/u).filter((t) => t.length > 1 && !STOP.has(t));
 }
 export interface SkillHit { name: string; score: number; group: string; description: string; modelInvocable: boolean }
-export function searchSkills(cat: Catalog, query: string, k = 5, heads: Array<{ name: string; head: string }> = []): SkillHit[] {
-  const head = new Map(heads.map((h) => [h.name, h.head]));
-  const docs = cat.skills.map((s) => ({ s, toks: tokenize(`${s.name} ${s.name.replace(/-/g, " ")} ${s.description} ${head.get(s.name) ?? ""}`) }));
-  const N = docs.length, avgdl = docs.reduce((a, d) => a + d.toks.length, 0) / Math.max(1, N);
-  const df = new Map<string, number>();
-  for (const d of docs) for (const t of new Set(d.toks)) df.set(t, (df.get(t) ?? 0) + 1);
+/** Đếm từ của một skill (tên + mô tả + đầu SKILL.md). Tốn CPU nhất của skill_find: Worker tính sẵn lúc build, Node tính lúc gọi. */
+export interface SkillTerms { tf: Record<string, number>; len: number }
+export function skillTerms(s: Pick<CatalogSkill, "name" | "description">, head = ""): SkillTerms {
+  const toks = tokenize(`${s.name} ${s.name.replace(/-/g, " ")} ${s.description} ${head}`), tf = new Map<string, number>();
+  for (const t of toks) tf.set(t, (tf.get(t) ?? 0) + 1);
+  return { tf: Object.fromEntries(tf), len: toks.length };
+}
+export function searchSkills(cat: Catalog, query: string, k = 5, heads: Array<{ name: string; head: string; terms?: SkillTerms }> = []): SkillHit[] {
+  const head = new Map(heads.map((h) => [h.name, h]));
+  const docs = cat.skills.map((s) => { const h = head.get(s.name); return { s, ...(h?.terms ?? skillTerms(s, h?.head)) }; });
+  const N = docs.length, avgdl = docs.reduce((a, d) => a + d.len, 0) / Math.max(1, N);
   const q = tokenize(query);
+  const count = (d: SkillTerms, t: string) => (Object.hasOwn(d.tf, t) ? d.tf[t]! : 0); // hasOwn: câu hỏi có từ "constructor"
+  const df = new Map(q.map((t) => [t, docs.filter((d) => count(d, t) > 0).length]));
   const k1 = 1.5, b = 0.75;
   const scored = docs.map((d) => {
-    const tf = new Map<string, number>();
-    for (const t of d.toks) tf.set(t, (tf.get(t) ?? 0) + 1);
     let score = 0;
     for (const t of q) {
-      const f = tf.get(t) ?? 0;
+      const f = count(d, t);
       if (!f) continue;
       const idf = Math.log(1 + (N - (df.get(t) ?? 0) + 0.5) / ((df.get(t) ?? 0) + 0.5));
-      score += idf * (f * (k1 + 1)) / (f + k1 * (1 - b + b * d.toks.length / avgdl));
+      score += idf * (f * (k1 + 1)) / (f + k1 * (1 - b + b * d.len / avgdl));
     }
     return { name: d.s.name, score: Math.round(score * 1000) / 1000, group: d.s.group, description: d.s.description, modelInvocable: d.s.modelInvocable };
   });

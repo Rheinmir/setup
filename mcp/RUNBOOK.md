@@ -175,5 +175,5 @@ asset-upsert --kind service --name overstack-mcp --facts repo=https://github.com
 Mỗi lần phát hành: `flow-run worker_release --params asset=overstack-mcp` (hoặc hỏi agent "đẩy overstack-mcp lên cloudflare
 workers") → duyệt 2 bước (fetch, deploy) → log tail có URL `*.workers.dev` và kết quả `/healthz`. Chạy tay trên host:
 `CLOUDFLARE_API_TOKEN=… [CLOUDFLARE_ACCOUNT_ID=…] [OVERSTACK_MCP_TOKEN=…] [OVERSTACK_WORKER_DOMAIN=] docker compose -f docker-compose.stack.yml -p overstack-mcp up --build worker-deploy`.
-- Giới hạn: Free 10 ms CPU/request — `skill_find` BM25 trên 106 skill đo ≈ vài ms; vượt thì bật Workers Paid (5 USD/tháng, 30 s CPU).
+- Giới hạn: Free 10 ms CPU/request — mọi lệnh đo 2–4 ms từ 31/12/2026 (trước đó 15–40 ms → 503); vượt thì bật Workers Paid (5 USD/tháng, 30 s CPU).
 
